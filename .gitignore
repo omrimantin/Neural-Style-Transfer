@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.pyo
+
+# Generated outputs
+results/
+uploads/
+
+# Training output
+output*.jpg
+
+# Environment
+.env
+venv/
+.venv/

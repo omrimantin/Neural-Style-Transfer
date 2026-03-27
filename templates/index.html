@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NeuralArt — Style Transfer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&family=Syne:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --purple:      #A855F7;
+      --purple-dark: #7C3AED;
+      --cyan:        #06B6D4;
+      --bg:          #080808;
+      --card:        rgba(255,255,255,0.04);
+      --border:      rgba(255,255,255,0.08);
+      --muted:       #64748B;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: #F1F5F9;
+      font-family: 'Manrope', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3, .syne { font-family: 'Syne', sans-serif; }
+
+    /* ── Background ── */
+    .bg-grid {
+      position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background-image:
+        linear-gradient(rgba(168,85,247,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(168,85,247,0.04) 1px, transparent 1px);
+      background-size: 56px 56px;
+    }
+    .blob {
+      position: fixed; pointer-events: none; z-index: 0;
+      border-radius: 50%; filter: blur(80px);
+    }
+    .blob-1 {
+      width: 700px; height: 700px;
+      background: radial-gradient(circle, rgba(124,58,237,0.18) 0%, transparent 70%);
+      top: -250px; left: -200px;
+      animation: float 10s ease-in-out infinite;
+    }
+    .blob-2 {
+      width: 600px; height: 600px;
+      background: radial-gradient(circle, rgba(6,182,212,0.12) 0%, transparent 70%);
+      bottom: -150px; right: -150px;
+      animation: float 12s ease-in-out infinite reverse;
+    }
+    @keyframes float {
+      0%,100% { transform: translate(0,0) scale(1); }
+      50%      { transform: translate(24px,16px) scale(1.04); }
+    }
+
+    /* ── Glass ── */
+    .glass {
+      background: var(--card);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+    }
+
+    /* ── Upload zone ── */
+    .drop-zone {
+      border: 2px dashed rgba(168,85,247,0.25);
+      border-radius: 14px;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      position: relative; overflow: hidden;
+    }
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: rgba(168,85,247,0.7);
+      background: rgba(168,85,247,0.06);
+    }
+    .drop-zone.filled { border-style: solid; border-color: rgba(168,85,247,0.45); }
+    .drop-zone.filled .dz-placeholder { display: none !important; }
+    .drop-zone img.dz-preview {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%; object-fit: cover;
+      border-radius: 12px; display: none;
+    }
+    .drop-zone.filled img.dz-preview { display: block; }
+
+    /* ── Style preset cards ── */
+    .style-card {
+      border-radius: 10px; overflow: hidden; cursor: pointer;
+      border: 2px solid transparent;
+      transition: transform .2s, border-color .2s, box-shadow .2s;
+      position: relative; aspect-ratio: 1;
+    }
+    .style-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .style-card .sc-label {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      background: linear-gradient(transparent, rgba(0,0,0,0.75));
+      padding: 18px 8px 6px; font-size: 11px; font-weight: 600;
+      text-align: center; text-transform: capitalize; letter-spacing: .3px;
+    }
+    .style-card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(168,85,247,0.6);
+      box-shadow: 0 8px 24px rgba(168,85,247,0.2);
+    }
+    .style-card.selected {
+      border-color: var(--purple);
+      box-shadow: 0 0 0 3px rgba(168,85,247,0.25);
+    }
+    .style-card .check {
+      position: absolute; top: 6px; right: 6px;
+      width: 20px; height: 20px; background: var(--purple);
+      border-radius: 50%; display: none; align-items: center; justify-content: center;
+    }
+    .style-card.selected .check { display: flex; }
+
+    /* ── Generate button ── */
+    .btn-gen {
+      background: linear-gradient(135deg, #7C3AED 0%, #A855F7 50%, #06B6D4 100%);
+      background-size: 200% 200%;
+      animation: grad-shift 5s ease infinite;
+      border: none; border-radius: 14px; color: #fff;
+      font-family: 'Syne', sans-serif; font-size: 17px; font-weight: 700;
+      cursor: pointer; position: relative; overflow: hidden;
+      transition: opacity .2s, transform .15s;
+    }
+    .btn-gen::after {
+      content: '';  position: absolute; inset: 0;
+      background: rgba(255,255,255,0); transition: background .2s;
+    }
+    .btn-gen:hover::after { background: rgba(255,255,255,0.1); }
+    .btn-gen:active { transform: scale(0.97); }
+    .btn-gen:disabled { opacity: .45; cursor: not-allowed; animation: none; }
+    @keyframes grad-shift {
+      0%  { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100%{ background-position: 0% 50%; }
+    }
+    .btn-gen-glow {
+      position: absolute; inset: -5px;
+      background: linear-gradient(135deg, #7C3AED, #A855F7, #06B6D4);
+      background-size: 200% 200%;
+      animation: grad-shift 5s ease infinite;
+      border-radius: 19px; filter: blur(18px); opacity: .45; z-index: -1;
+    }
+
+    /* ── Progress ── */
+    .prog-track {
+      height: 5px; background: rgba(255,255,255,0.07); border-radius: 5px; overflow: hidden;
+    }
+    .prog-fill {
+      height: 100%; border-radius: 5px;
+      background: linear-gradient(90deg, #7C3AED, #A855F7, #06B6D4);
+      background-size: 200% 100%;
+      animation: shimmer 2s linear infinite;
+      transition: width .6s ease;
+    }
+    @keyframes shimmer {
+      0%  { background-position: 200% 0; }
+      100%{ background-position: -200% 0; }
+    }
+
+    /* ── Range sliders ── */
+    input[type=range] {
+      -webkit-appearance: none; width: 100%; height: 4px;
+      border-radius: 4px; background: rgba(255,255,255,0.09); outline: none; cursor: pointer;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%;
+      background: var(--purple); cursor: pointer;
+      box-shadow: 0 0 10px rgba(168,85,247,.5);
+      transition: box-shadow .2s, transform .2s;
+    }
+    input[type=range]::-webkit-slider-thumb:hover {
+      box-shadow: 0 0 22px rgba(168,85,247,.9);
+      transform: scale(1.15);
+    }
+
+    /* ── Gradient text ── */
+    .grad-text {
+      background: linear-gradient(135deg, #A855F7, #06B6D4);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    /* ── Pulse dot ── */
+    .pulse {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--purple);
+      animation: pulse-anim 1.5s ease-in-out infinite; flex-shrink: 0;
+    }
+    @keyframes pulse-anim {
+      0%,100%{ opacity:1; transform:scale(1); }
+      50%     { opacity:.4; transform:scale(.75); }
+    }
+
+    /* ── Result section ── */
+    #result-section {
+      opacity: 0; transform: translateY(24px);
+      transition: opacity .5s ease, transform .5s ease;
+      pointer-events: none;
+    }
+    #result-section.visible {
+      opacity: 1; transform: translateY(0); pointer-events: all;
+    }
+
+    /* ── Download button ── */
+    .btn-dl {
+      background: rgba(168,85,247,.12);
+      border: 1px solid rgba(168,85,247,.35);
+      border-radius: 11px; color: var(--purple);
+      font-family: 'Manrope', sans-serif; font-weight: 600;
+      cursor: pointer; transition: background .2s, border-color .2s, box-shadow .2s;
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    .btn-dl:hover {
+      background: rgba(168,85,247,.22);
+      border-color: rgba(168,85,247,.7);
+      box-shadow: 0 4px 18px rgba(168,85,247,.2);
+    }
+
+    /* ── Label chip ── */
+    .chip {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: rgba(168,85,247,.1); border: 1px solid rgba(168,85,247,.2);
+      border-radius: 20px; padding: 5px 14px;
+      font-size: 13px; color: #C084FC; font-weight: 500;
+    }
+
+    /* ── Section label ── */
+    .sec-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .8px; color: var(--muted); margin-bottom: 10px;
+    }
+
+    /* ── Util ── */
+    .wrap { position: relative; z-index: 1; }
+    .center { display: flex; align-items: center; justify-content: center; }
+
+    @media (max-width: 640px) {
+      .two-col { grid-template-columns: 1fr !important; }
+      .three-col { grid-template-columns: 1fr !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Background -->
+  <div class="bg-grid"></div>
+  <div class="blob blob-1"></div>
+  <div class="blob blob-2"></div>
+
+  <div class="wrap">
+
+    <!-- ── Header ── -->
+    <header style="padding:20px 28px;display:flex;align-items:center;justify-content:space-between;max-width:1100px;margin:0 auto;">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div style="width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,#7C3AED,#06B6D4);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round">
+            <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>
+            <circle cx="8.5"  cy="7.5"  r="1.5" fill="white" stroke="none"/>
+            <circle cx="13.5" cy="6.5"  r="1.5" fill="white" stroke="none"/>
+            <circle cx="17.5" cy="10.5" r="1.5" fill="white" stroke="none"/>
+            <circle cx="6.5"  cy="12.5" r="1.5" fill="white" stroke="none"/>
+          </svg>
+        </div>
+        <span class="syne" style="font-size:19px;font-weight:700;letter-spacing:-.5px;">NeuralArt</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:20px;padding:5px 14px;font-size:13px;color:#94A3B8;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A855F7" stroke-width="2">
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+        </svg>
+        VGG19 · PyTorch
+      </div>
+    </header>
+
+    <!-- ── Hero ── -->
+    <section style="text-align:center;padding:24px 24px 48px;max-width:740px;margin:0 auto;">
+      <div class="chip" style="margin-bottom:24px;">
+        <span class="pulse"></span>
+        Neural Style Transfer
+      </div>
+      <h1 style="font-size:clamp(2.4rem,6vw,4.2rem);font-weight:800;line-height:1.05;letter-spacing:-2.5px;margin-bottom:18px;">
+        Turn Photos Into<br><span class="grad-text">Living Art</span>
+      </h1>
+      <p style="color:#94A3B8;font-size:18px;line-height:1.65;max-width:500px;margin:0 auto;">
+        Upload your photo, choose an artistic style, and let deep learning paint your vision.
+      </p>
+    </section>
+
+    <!-- ── Main ── -->
+    <main style="padding:0 16px 100px;max-width:1100px;margin:0 auto;">
+
+      <!-- Upload row -->
+      <div class="two-col" style="display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:18px;">
+
+        <!-- Content image -->
+        <div class="glass" style="padding:22px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;">
+            <div style="width:30px;height:30px;background:rgba(168,85,247,.15);border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A855F7" stroke-width="2" stroke-linecap="round">
+                <rect x="3" y="3" width="18" height="18" rx="2"/>
+                <circle cx="9" cy="9" r="2"/>
+                <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+              </svg>
+            </div>
+            <div>
+              <div class="syne" style="font-size:15px;font-weight:700;">Content Image</div>
+              <div style="color:#64748B;font-size:12px;">The photo you want to transform</div>
+            </div>
+          </div>
+
+          <div class="drop-zone" id="content-zone"
+               style="height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;"
+               onclick="document.getElementById('content-input').click()">
+            <input type="file" id="content-input" accept="image/*" style="display:none">
+            <div class="dz-placeholder" style="text-align:center;pointer-events:none;">
+              <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="rgba(168,85,247,0.5)" stroke-width="1.5" style="margin:0 auto 12px;display:block;">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+              <div style="font-size:14px;font-weight:600;color:#A855F7;">Drop image here</div>
+              <div style="font-size:12px;color:#475569;margin-top:4px;">or click to browse</div>
+            </div>
+            <img class="dz-preview" id="content-preview" alt="Content preview">
+          </div>
+        </div>
+
+        <!-- Style image -->
+        <div class="glass" style="padding:22px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;">
+            <div style="width:30px;height:30px;background:rgba(6,182,212,.15);border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#06B6D4" stroke-width="2" stroke-linecap="round">
+                <circle cx="12" cy="12" r="10"/><path d="m4.93 4.93 4.24 4.24"/><path d="m14.83 9.17 4.24-4.24"/>
+                <path d="m14.83 14.83 4.24 4.24"/><path d="m9.17 14.83-4.24 4.24"/><circle cx="12" cy="12" r="4"/>
+              </svg>
+            </div>
+            <div>
+              <div class="syne" style="font-size:15px;font-weight:700;">Style Image</div>
+              <div style="color:#64748B;font-size:12px;">The artistic style to apply</div>
+            </div>
+          </div>
+
+          <div class="sec-label">Choose a preset</div>
+          <div id="style-presets" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;"></div>
+
+          <div class="sec-label">Or upload your own</div>
+          <div class="drop-zone" id="style-zone"
+               style="height:64px;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 16px;"
+               onclick="document.getElementById('style-input').click()">
+            <input type="file" id="style-input" accept="image/*" style="display:none">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(168,85,247,0.55)" stroke-width="1.5">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <span id="style-upload-label" style="font-size:13px;color:#94A3B8;">Upload custom style</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings -->
+      <div class="glass" style="padding:22px;margin-bottom:22px;">
+        <div class="syne" style="font-size:15px;font-weight:700;margin-bottom:18px;display:flex;align-items:center;gap:8px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2">
+            <circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M16.24 7.76a6 6 0 0 1 0 8.49M4.93 4.93a10 10 0 0 0 0 14.14M7.76 7.76a6 6 0 0 0 0 8.49"/>
+          </svg>
+          Fine-tune
+        </div>
+        <div class="two-col" style="display:grid;grid-template-columns:1fr 1fr;gap:28px;">
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <span style="font-size:13px;font-weight:600;">Iterations</span>
+              <span id="steps-val" style="font-size:14px;color:var(--purple);font-weight:700;font-family:'Syne',sans-serif;">300</span>
+            </div>
+            <input type="range" id="steps-slider" min="100" max="10000" value="300" step="100">
+            <div style="display:flex;justify-content:space-between;margin-top:6px;">
+              <span style="font-size:11px;color:var(--muted);">Fast</span>
+              <span style="font-size:11px;color:var(--muted);">High quality</span>
+            </div>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <span style="font-size:13px;font-weight:600;">Style Strength</span>
+              <span id="weight-val" style="font-size:14px;color:var(--cyan);font-weight:700;font-family:'Syne',sans-serif;">1e6</span>
+            </div>
+            <input type="range" id="weight-slider" min="1" max="15" value="5" step="1">
+            <div style="display:flex;justify-content:space-between;margin-top:6px;">
+              <span style="font-size:11px;color:var(--muted);">Subtle</span>
+              <span style="font-size:11px;color:var(--muted);">Intense</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Generate button -->
+      <div class="center" style="margin-bottom:36px;">
+        <div style="position:relative;">
+          <div class="btn-gen-glow"></div>
+          <button class="btn-gen" id="generate-btn" style="padding:18px 72px;font-size:17px;" onclick="generate()">
+            <span id="btn-text">Generate Art</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Progress -->
+      <div id="progress-section" style="display:none;margin-bottom:32px;">
+        <div class="glass" style="padding:26px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span class="pulse"></span>
+              <span class="syne" style="font-weight:700;font-size:17px;">Generating your masterpiece...</span>
+            </div>
+            <span id="progress-pct" style="color:var(--purple);font-weight:700;font-family:'Syne',sans-serif;font-size:18px;">0%</span>
+          </div>
+          <div class="prog-track">
+            <div class="prog-fill" id="progress-fill" style="width:0%"></div>
+          </div>
+          <div style="margin-top:10px;font-size:12px;color:var(--muted);">
+            Neural network optimizing pixels via gradient descent...
+          </div>
+        </div>
+      </div>
+
+      <!-- Result -->
+      <div id="result-section">
+        <div style="text-align:center;margin-bottom:24px;">
+          <h2 class="syne" style="font-size:clamp(1.6rem,3vw,2.2rem);font-weight:800;letter-spacing:-1px;">
+            Your <span class="grad-text">Masterpiece</span>
+          </h2>
+        </div>
+        <div class="three-col" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:24px;">
+          <div class="glass" style="padding:14px;">
+            <div class="sec-label">Content</div>
+            <img id="result-content" style="width:100%;border-radius:10px;aspect-ratio:1;object-fit:cover;display:block;" alt="Content">
+          </div>
+          <div class="glass" style="padding:14px;">
+            <div class="sec-label">Style</div>
+            <img id="result-style" style="width:100%;border-radius:10px;aspect-ratio:1;object-fit:cover;display:block;" alt="Style">
+          </div>
+          <div class="glass" style="padding:14px;border-color:rgba(168,85,247,.35);">
+            <div class="sec-label" style="color:var(--purple);">Result</div>
+            <img id="result-output" style="width:100%;border-radius:10px;aspect-ratio:1;object-fit:cover;display:block;" alt="Generated art">
+          </div>
+        </div>
+        <div class="center" style="gap:14px;">
+          <button class="btn-dl" id="download-btn" style="padding:13px 32px;font-size:15px;" onclick="downloadResult()">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            Download
+          </button>
+          <button class="btn-dl" style="padding:13px 32px;font-size:15px;color:#94A3B8;border-color:rgba(255,255,255,.1);" onclick="resetForm()">
+            New Transfer
+          </button>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <script>
+    // ── State ──
+    let selectedPreset  = null;
+    let styleIsCustom   = false;
+    let contentFile     = null;
+    let styleFile       = null;
+    let currentJobId    = null;
+    let pollInterval    = null;
+    let resultUrl       = null;
+
+    const weightValues = [1e4,5e4,1e5,5e5,1e6,5e6,1e7,5e7,1e8,5e8,1e9,5e9,1e10,5e10,1e11];
+    const weightLabels = ['1e4','5e4','1e5','5e5','1e6','5e6','1e7','5e7','1e8','5e8','1e9','5e9','1e10','5e10','1e11'];
+
+    // ── Load presets ──
+    fetch('/styles').then(r => r.json()).then(styles => {
+      const grid = document.getElementById('style-presets');
+      styles.forEach(name => {
+        const card = document.createElement('div');
+        card.className = 'style-card';
+        card.dataset.name = name;
+        card.innerHTML = `
+          <img src="/style-image/${encodeURIComponent(name)}" alt="${name}">
+          <div class="sc-label">${name.replace(/\.[^.]+$/, '').replace(/_/g,' ')}</div>
+          <div class="check">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3">
+              <polyline points="20 6 9 17 4 12"/>
+            </svg>
+          </div>`;
+        card.addEventListener('click', () => selectPreset(name, card));
+        grid.appendChild(card);
+      });
+    });
+
+    function selectPreset(name, card) {
+      document.querySelectorAll('.style-card').forEach(c => c.classList.remove('selected'));
+      card.classList.add('selected');
+      selectedPreset = name;
+      styleIsCustom  = false;
+      styleFile      = null;
+      document.getElementById('style-upload-label').textContent = 'Upload custom style';
+      document.getElementById('style-zone').classList.remove('filled');
+      document.getElementById('result-style').src = `/style-image/${encodeURIComponent(name)}`;
+    }
+
+    // ── Content upload ──
+    document.getElementById('content-input').addEventListener('change', function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      contentFile = file;
+      const url = URL.createObjectURL(file);
+      const zone = document.getElementById('content-zone');
+      const preview = document.getElementById('content-preview');
+      preview.src = url;
+      zone.classList.add('filled');
+      document.getElementById('result-content').src = url;
+    });
+
+    // ── Style upload ──
+    document.getElementById('style-input').addEventListener('change', function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      styleFile = file;
+      styleIsCustom = true;
+      selectedPreset = null;
+      document.querySelectorAll('.style-card').forEach(c => c.classList.remove('selected'));
+      document.getElementById('style-upload-label').textContent = file.name;
+      document.getElementById('style-zone').classList.add('filled');
+      document.getElementById('result-style').src = URL.createObjectURL(file);
+    });
+
+    // ── Drag & drop for content ──
+    const contentZone = document.getElementById('content-zone');
+    contentZone.addEventListener('dragover',  e => { e.preventDefault(); contentZone.classList.add('drag-over'); });
+    contentZone.addEventListener('dragleave', ()  => contentZone.classList.remove('drag-over'));
+    contentZone.addEventListener('drop', e => {
+      e.preventDefault(); contentZone.classList.remove('drag-over');
+      const file = e.dataTransfer.files[0];
+      if (file && file.type.startsWith('image/')) {
+        const dt = new DataTransfer(); dt.items.add(file);
+        document.getElementById('content-input').files = dt.files;
+        document.getElementById('content-input').dispatchEvent(new Event('change'));
+      }
+    });
+
+    // ── Sliders ──
+    document.getElementById('steps-slider').addEventListener('input', function() {
+      document.getElementById('steps-val').textContent = this.value;
+    });
+    document.getElementById('weight-slider').addEventListener('input', function() {
+      document.getElementById('weight-val').textContent = weightLabels[parseInt(this.value) - 1];
+    });
+
+    // ── Generate ──
+    async function generate() {
+      if (!contentFile)               { alert('Please upload a content image.'); return; }
+      if (!selectedPreset && !styleFile) { alert('Please select or upload a style image.'); return; }
+
+      const btn     = document.getElementById('generate-btn');
+      const btnText = document.getElementById('btn-text');
+      btn.disabled  = true;
+      btnText.textContent = 'Generating...';
+
+      document.getElementById('progress-section').style.display = 'block';
+      document.getElementById('result-section').classList.remove('visible');
+      document.getElementById('progress-fill').style.width = '0%';
+      document.getElementById('progress-pct').textContent  = '0%';
+
+      const fd = new FormData();
+      fd.append('content', contentFile);
+      if (styleIsCustom) fd.append('style', styleFile);
+      else               fd.append('style_preset', selectedPreset);
+      fd.append('steps', document.getElementById('steps-slider').value);
+      fd.append('style_weight', weightValues[parseInt(document.getElementById('weight-slider').value) - 1]);
+
+      try {
+        const res  = await fetch('/generate', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (data.error) { alert(data.error); resetButton(); return; }
+        currentJobId = data.job_id;
+        clearInterval(pollInterval);
+        pollInterval = setInterval(pollStatus, 1200);
+      } catch(err) {
+        alert('Server error: ' + err.message);
+        resetButton();
+      }
+    }
+
+    async function pollStatus() {
+      try {
+        const res  = await fetch(`/status/${currentJobId}`);
+        const data = await res.json();
+        const pct  = data.progress || 0;
+        document.getElementById('progress-fill').style.width = pct + '%';
+        document.getElementById('progress-pct').textContent  = pct + '%';
+
+        if (data.status === 'done')  { clearInterval(pollInterval); showResult(); }
+        if (data.status === 'error') { clearInterval(pollInterval); alert('Error: ' + data.error); resetButton(); }
+      } catch(_) {}
+    }
+
+    function showResult() {
+      resultUrl = `/result/${currentJobId}`;
+      document.getElementById('result-output').src = resultUrl + '?t=' + Date.now();
+      document.getElementById('progress-section').style.display = 'none';
+      const rs = document.getElementById('result-section');
+      rs.classList.add('visible');
+      setTimeout(() => rs.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+      resetButton();
+    }
+
+    function resetButton() {
+      const btn = document.getElementById('generate-btn');
+      btn.disabled = false;
+      document.getElementById('btn-text').textContent = 'Generate Again';
+    }
+
+    function resetForm() {
+      document.getElementById('result-section').classList.remove('visible');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function downloadResult() {
+      const a = document.createElement('a');
+      a.href = resultUrl;
+      a.download = 'neural_art.jpg';
+      a.click();
+    }
+  </script>
+</body>
+</html>
