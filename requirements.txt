@@ -2,3 +2,4 @@ torch
 torchvision
 flask
 Pillow
+gunicorn

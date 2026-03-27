@@ -1,3 +1,12 @@
+---
+title: Neural Style Transfer
+emoji: 🎨
+colorFrom: purple
+colorTo: cyan
+sdk: docker
+pinned: false
+---
+
 # Neural Style Transfer
 
 A web app that applies artistic styles to photos using deep learning (VGG19 + PyTorch).
