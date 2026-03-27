@@ -2,17 +2,18 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# Install CPU-only PyTorch first (much smaller than the CUDA version)
-RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu
+# System deps
+RUN apt-get update && apt-get install -y --no-install-recommends gcc && rm -rf /var/lib/apt/lists/*
 
-# Install remaining dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir flask Pillow gunicorn
+# Install torch separately so it gets cached as its own layer
+RUN pip install --no-cache-dir torch==2.1.0+cpu torchvision==0.16.0+cpu --extra-index-url https://download.pytorch.org/whl/cpu
 
-# Copy app code
+# Install remaining deps
+RUN pip install --no-cache-dir flask==3.0.0 Pillow==10.1.0 gunicorn==21.2.0
+
+# Copy app code last (changes here won't invalidate the layers above)
 COPY . .
 
-# Hugging Face Spaces requires port 7860
 RUN mkdir -p uploads results
 
 EXPOSE 7860

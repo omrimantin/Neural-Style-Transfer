@@ -2,7 +2,7 @@
 title: Neural Style Transfer
 emoji: 🎨
 colorFrom: purple
-colorTo: cyan
+colorTo: blue
 sdk: docker
 pinned: false
 ---
